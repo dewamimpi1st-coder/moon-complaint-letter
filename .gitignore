@@ -1,0 +1,6 @@
+kit/
+*.tar.gz
+__pycache__/
+*.pyc
+RESUME.md
+/output/
