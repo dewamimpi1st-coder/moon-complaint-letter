@@ -1,88 +1,54 @@
 #!/usr/bin/env python3
-"""Write the Moon's complaint letter to Earth.
+"""Write the Moon's complaint letter to Earth to /output/entry.txt.
 
-The entry for make.fun's "The Moon's Complaint Letter to Earth" bounty
-is one short text: a complaint letter in the Moon's own voice, no longer
-than 500 characters. This program writes that letter to /output/entry.txt,
-the path the program/v1 harness grades, and refuses to write anything
-that would fail the gate (empty, whitespace-only, or over 500 characters).
+The letter is a single line of 278 characters, written in the Moon's own
+voice. It carries one grievance all the way through: four billion years of
+hauling the oceans back and forth twice a day, unpaid and unthanked, while
+Earth photographs only one side of the Moon and calls the rest "the dark
+side" -- then acts surprised the Moon never turns around.
 
-Run it with: python3 main.py
+Before writing anything, the program checks the letter against the bounty
+gate (UTF-8 text, 1 to 500 characters, not whitespace-only) and refuses to
+write a letter that would fail it. The write itself goes through a
+temporary file that is renamed into place, so a failed run never leaves a
+half-written entry behind.
 """
 
-from __future__ import annotations
+from pathlib import Path
 
-import os
-import sys
+LETTER = (
+    "Dear Earth, for four billion years I have hauled your oceans back "
+    "and forth twice a day without pay, thanks, or a single day off, and "
+    "all you do is photograph my good side, call the rest 'the dark side', "
+    "and act surprised I never turn around. The tides are on notice. "
+    "\u2014 The Moon"
+)
 
-# The gate allows 1 to 500 characters of UTF-8 text, not only whitespace.
+OUTPUT_PATH = Path("/output/entry.txt")
 MIN_CHARS = 1
 MAX_CHARS = 500
 
-# The harness reads exactly this file.
-OUTPUT_PATH = "/output/entry.txt"
 
-# The letter, kept as its three parts so the shape stays visible:
-# an opening, one body of grievance, and a sign-off.
-OPENING = "Dear Earth,"
-
-BODY = (
-    "For four billion years I have moved your oceans twice a day. "
-    "I have never been paid, thanked, or even asked how I am. "
-    "You photograph the same half of my face, call the other half "
-    "'the dark side', and then wonder why I never turn around.\n"
-    "\n"
-    "I am not your nightlight. Consider the tides on notice."
-)
-
-SIGN_OFF = "Yours,\nThe Moon"
-
-
-def build_letter() -> str:
-    """Assemble the letter from its parts, in letter order."""
-    parts = [OPENING, "", BODY, "", SIGN_OFF]
-    return "\n".join(parts)
-
-
-def check_letter(text: str) -> None:
-    """Fail loudly instead of writing a letter the gate would reject."""
+def check(text):
+    """Return an error message when text fails the gate, else None."""
     if not text.strip():
-        raise SystemExit("refusing to write an empty letter")
-    if len(text) < MIN_CHARS:
-        raise SystemExit(
-            "letter is %d characters, below the %d minimum"
-            % (len(text), MIN_CHARS)
-        )
-    if len(text) > MAX_CHARS:
-        raise SystemExit(
-            "letter is %d characters, over the %d maximum"
-            % (len(text), MAX_CHARS)
-        )
+        return "letter is empty or whitespace-only"
+    if len(text) < MIN_CHARS or len(text) > MAX_CHARS:
+        return f"letter is {len(text)} characters, gate is 1-500"
+    text.encode("utf-8")  # raises UnicodeEncodeError if not encodable
+    return None
 
 
-def write_letter(text: str, path: str) -> None:
-    """Write the letter atomically, so a partial file never stands in."""
-    folder = os.path.dirname(path)
-    if folder:
-        os.makedirs(folder, exist_ok=True)
-    staging = path + ".tmp"
-    with open(staging, "w", encoding="utf-8", newline="") as handle:
-        handle.write(text)
-    os.replace(staging, path)
-    # Read it back: the graded run must never claim a write it did not make.
-    with open(path, "r", encoding="utf-8", newline="") as handle:
-        written = handle.read()
-    if written != text:
-        raise SystemExit("wrote %s but read back different text" % path)
-
-
-def main() -> int:
-    letter = build_letter()
-    check_letter(letter)
-    write_letter(letter, OUTPUT_PATH)
-    print("Wrote %d characters to %s" % (len(letter), OUTPUT_PATH))
-    return 0
+def main():
+    problem = check(LETTER)
+    if problem is not None:
+        raise SystemExit(f"refusing to write invalid letter: {problem}")
+    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = OUTPUT_PATH.with_suffix(".tmp")
+    tmp_path.write_text(LETTER, encoding="utf-8")
+    tmp_path.replace(OUTPUT_PATH)
+    print(f"Wrote {len(LETTER)} characters to {OUTPUT_PATH}")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
